@@ -2,12 +2,13 @@
 <html lang="fa" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>خرید واحد در سرعین | خرید آپارتمان و ویلا — Flora</title>
     <!-- Non-render-blocking font load (was a blocking @import). -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800&display=swap" /></noscript>
     <link rel="preconnect" href="https://grbtuoaoygpbtjrmxbkp.supabase.co" crossorigin />
     <script>
       // Marks public-site routes (hides the CRM splash at once); CRM routes get
@@ -19,13 +20,34 @@
                      : /^\/(properties|about|contact|guide)(\/|$)/.test(p));
         if (isPublic) {
           document.documentElement.classList.add("public-route");
-          // Home hero: preload the last-seen hero image before JS/data load (LCP).
-          try {
-            var hero = p === "/" && localStorage.getItem("flora:hero");
-            if (hero) { var l = document.createElement("link"); l.rel = "preload"; l.as = "image"; l.href = hero; l.setAttribute("fetchpriority", "high"); document.head.appendChild(l); }
-          } catch (e) {}
+          // Home hero (LCP): preload before JS runs. Uses the last-seen hero from
+          // localStorage; on a first visit it asks Supabase for the newest cover
+          // itself, in parallel with the JS bundle. Same URL/srcset/sizes as the <img>.
+          if (p === "/") {
+            var P = "https://grbtuoaoygpbtjrmxbkp.supabase.co/storage/v1/object/public/property-photos/";
+            var pre = function (h) {
+              var l = document.createElement("link"); l.rel = "preload"; l.as = "image"; l.href = h.s;
+              if (h.set) { l.setAttribute("imagesrcset", h.set); l.setAttribute("imagesizes", "100vw"); }
+              l.setAttribute("fetchpriority", "high"); document.head.appendChild(l);
+            };
+            var cached = null;
+            try { cached = JSON.parse(localStorage.getItem("flora:hero") || "null"); } catch (e) {}
+            if (cached && cached.s) pre(cached);
+            else {
+              fetch("https://grbtuoaoygpbtjrmxbkp.supabase.co/rest/v1/public_properties?select=cover_path,cover_thumb_path&cover_path=not.is.null&order=updated_at.desc&limit=1",
+                { headers: { apikey: "sb_publishable_ZsdjW98Vn889i66yyh3pEw_5QIk0qTN" } })
+                .then(function (r) { return r.json(); })
+                .then(function (rows) {
+                  var r = rows && rows[0]; if (!r) return;
+                  var f = P + r.cover_path, t = r.cover_thumb_path && r.cover_thumb_path !== r.cover_path ? P + r.cover_thumb_path : null;
+                  pre({ s: f, set: t ? t + " 720w, " + f + " 2048w" : "" });
+                }).catch(function () {});
+            }
+          }
           return;
         }
+        // Agent CRM (/site, share links, …): keep the app-style zoom lock there only.
+        document.querySelector('meta[name="viewport"]').content += ", maximum-scale=1";
         // Agent CRM (/site, share links, …): app title, not indexed.
         document.title = "Flora CRM — ورود مشاوران املاک";
         document.addEventListener("DOMContentLoaded", function () {
@@ -161,10 +183,11 @@
   <body>
     <div id="flora-splash">
       <div class="glow"></div>
-      <div class="logo-wrap"><img src="/icon-512.png" width="132" height="132" alt="Flora" /></div>
+      <div class="logo-wrap"><img src="/icon-512.png" width="132" height="132" alt="Flora" loading="lazy" /></div>
       <div class="word">FLORA</div>
     </div>
 
+    <script>if (document.documentElement.classList.contains("public-route")) document.getElementById("flora-splash").remove();</script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
     <script>
