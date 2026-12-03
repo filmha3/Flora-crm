@@ -7760,6 +7760,22 @@ function PropertyForm({ ctx, onClose, editId, prefillDivarLink }) {
 
   const setImportField = (key) => (e) => setImportData((prev) => ({ ...prev, [key]: e.target.value }));
 
+  // Sequential upload with one retry (parallel uploads fail on weak mobile
+  // networks). A photo that still fails stays as a working local image
+  // instead of blocking the save.
+  const migrateMediaSeq = async (items) => {
+    const out = [];
+    for (let i = 0; i < items.length; i++) {
+      let m = items[i];
+      for (let t = 0; t < 2; t++) {
+        const r = await migrateLegacyMediaItem({ userId: session.user.id, propertyId: formPropertyId, item: m, sortOrder: i });
+        if (r !== m) { m = r; break; }
+      }
+      out.push(m);
+    }
+    return out;
+  };
+
   const saveImportedProperty = async () => {
     const d = importData;
     const area = toNum(d.areaInput) || null;
@@ -7771,8 +7787,8 @@ function PropertyForm({ ctx, onClose, editId, prefillDivarLink }) {
     // shape behind in the database.
     let media = d.media || [];
     if (media.length && session?.user) {
-      media = await Promise.all(media.map((m, i) => migrateLegacyMediaItem({ userId: session.user.id, propertyId: formPropertyId, item: m, sortOrder: i })));
-      if (media.some((m) => m.type === "image" && /^data:image\//i.test(m.url || ""))) { notify("ذخیره تصاویر در فضای ابری ناموفق بود؛ دوباره تلاش کن."); return; }
+      media = await migrateMediaSeq(media);
+      if (media.some((m) => m.type === "image" && /^data:image\//i.test(m.url || ""))) notify("بعضی عکس‌ها فعلاً محلی ذخیره شدند؛ بعداً از تنظیمات به فضای ابری منتقل کن.");
     }
     const payload = {
       title: d.title || "بدون عنوان", type: d.propertyType || "آپارتمان", deal: d.dealType === "رهن_و_اجاره" ? "فروش" : (d.dealType || "فروش"),
@@ -7822,8 +7838,8 @@ function PropertyForm({ ctx, onClose, editId, prefillDivarLink }) {
   const submit = async () => {
     let savedMedia = media;
     if (session?.user && savedMedia.some((m) => m.type === "image" && !m.storagePath && !m.external && /^data:image\//i.test(m.url || ""))) {
-      savedMedia = await Promise.all(savedMedia.map((m, i) => migrateLegacyMediaItem({ userId: session.user.id, propertyId: formPropertyId, item: m, sortOrder: i })));
-      if (savedMedia.some((m) => m.type === "image" && /^data:image\//i.test(m.url || ""))) { notify("ذخیره تصاویر در فضای ابری ناموفق بود؛ دوباره تلاش کن."); return; }
+      savedMedia = await migrateMediaSeq(savedMedia);
+      if (savedMedia.some((m) => m.type === "image" && /^data:image\//i.test(m.url || ""))) notify("بعضی عکس‌ها فعلاً محلی ذخیره شدند؛ بعداً از تنظیمات به فضای ابری منتقل کن.");
     }
     let ownerId = editing?.ownerId || "";
     const nm = f.ownerName.trim(), ph = f.ownerPhone.trim();
