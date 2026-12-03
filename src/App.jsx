@@ -7573,7 +7573,9 @@ function PropertyForm({ ctx, onClose, editId, prefillDivarLink }) {
   const removedMediaRef = useRef([]); // deleted from storage only on save
   const [showMore, setShowMore] = useState(false);
   const [showDivar, setShowDivar] = useState(false);
+  const [importSource, setImportSource] = useState("divar");
   const [divarLink, setDivarLink] = useState("");
+  const [minaeiLink, setMinaeiLink] = useState("");
   const [divarText, setDivarText] = useState("");
   const [divarImg1, setDivarImg1] = useState("");
   const [divarImg2, setDivarImg2] = useState("");
@@ -7725,6 +7727,37 @@ function PropertyForm({ ctx, onClose, editId, prefillDivarLink }) {
     }
   };
 
+  // Minaei: server-side fetch/parser, never a browser request to the source site.
+  const extractFromMinaei = async () => {
+    const link = minaeiLink.trim();
+    if (!link) { notify("اول لینک آگهی مینایی را وارد کن"); return; }
+    if (!/^https:\/\/(www\.)?minaei\.com\/properties\//i.test(link)) {
+      setImportState("error"); setImportError({ message: "لینک باید مربوط به صفحه یک ملک در سایت minaei.com باشد." }); return;
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) { setImportState("error"); setImportError({ message: "برای دریافت آگهی به اینترنت نیاز داری." }); return; }
+    setImportError(null); setDupMatch(null); setImportData(null); setImportState("extracting");
+    try {
+      const { data, error } = await supabase.functions.invoke("import-minaei", { body: { url: link } });
+      if (error || !data?.ok) throw new Error(data?.code === "LINK_INVALID" ? "لینک مینایی معتبر نیست." : data?.code === "EXTRACTION_FAILED" ? "اطلاعات قابل‌استفاده‌ای از صفحه پیدا نشد." : "دریافت اطلاعات از مینایی انجام نشد. ممکن است صفحه موقتاً در دسترس نباشد.");
+      const raw = data.data; setImportState("normalizing");
+      const verifyImageLoads = (dataUrl) => new Promise((resolve) => { const img = new Image(); img.onload = () => resolve(img.naturalWidth > 0 && img.naturalHeight > 0); img.onerror = () => resolve(false); img.src = dataUrl; });
+      const imageResults = await Promise.allSettled((raw.images || []).slice(0, 4).filter((img) => img.base64).map(async (img) => {
+        const binary = atob(img.base64), bytes = new Uint8Array(binary.length); for (let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
+        const file = new File([bytes], `minaei-${img.position+1}.jpg`, { type: img.contentType || "image/jpeg" });
+        const url = await compressImage(file); if (!await verifyImageLoads(url)) throw new Error("Invalid image");
+        return { id: uid(), type: "image", url };
+      }));
+      const mediaItems = imageResults.filter((r) => r.status === "fulfilled").map((r) => r.value);
+      const normalized = { ...raw, source: "minaei", sourceId: null, importedAt: new Date().toISOString(), media: mediaItems,
+        skippedImageCount: Math.max(0, (raw.images || []).length - mediaItems.length),
+        areaConfidence: "high", roomsConfidence: "high", yearBuiltConfidence: "high",
+        areaInput: raw.area == null ? "" : String(raw.area), roomsInput: raw.rooms == null ? "" : String(raw.rooms), yearBuiltInput: raw.yearBuilt == null ? "" : String(raw.yearBuilt) };
+      setImportState("checking_duplicate");
+      const dup = properties.find((p) => (p.sourceUrl && p.sourceUrl === normalized.sourceUrl) || (normalized.title && p.title === normalized.title && normalized.area && p.area === normalized.area));
+      if (dup) setDupMatch(dup); setImportData(normalized); setImportState("preview");
+    } catch (e) { setImportError({ message: e.message || "استخراج اطلاعات ناموفق بود." }); setImportState("error"); }
+  };
+
   const setImportField = (key) => (e) => setImportData((prev) => ({ ...prev, [key]: e.target.value }));
 
   const saveImportedProperty = async () => {
@@ -7739,6 +7772,7 @@ function PropertyForm({ ctx, onClose, editId, prefillDivarLink }) {
     let media = d.media || [];
     if (media.length && session?.user) {
       media = await Promise.all(media.map((m, i) => migrateLegacyMediaItem({ userId: session.user.id, propertyId: formPropertyId, item: m, sortOrder: i })));
+      if (media.some((m) => m.type === "image" && /^data:image\//i.test(m.url || ""))) { notify("ذخیره تصاویر در فضای ابری ناموفق بود؛ دوباره تلاش کن."); return; }
     }
     const payload = {
       title: d.title || "بدون عنوان", type: d.propertyType || "آپارتمان", deal: d.dealType === "رهن_و_اجاره" ? "فروش" : (d.dealType || "فروش"),
@@ -7746,6 +7780,7 @@ function PropertyForm({ ctx, onClose, editId, prefillDivarLink }) {
       furnished: "بدون لوازم", address: d.address || "", builderId: "", ownerId: "", media, lat: null, lng: null,
       preDown: 0, preMonths: 0, preDelivery: 0, preDeed: 0, buildStage: BUILD_STAGES[0],
       desc: [d.description, d.totalFloors ? `تعداد طبقات: ${faDigits(d.totalFloors)}` : "", yearBuilt ? `سال ساخت: ${faDigits(yearBuilt)}` : (d.yearBuiltLabel ? d.yearBuiltLabel : ""),
+        d.bathrooms ? `سرویس بهداشتی: ${faDigits(d.bathrooms)}` : "", d.direction ? `جهت: ${d.direction}` : "",
         d.parking != null ? `پارکینگ: ${d.parking ? "دارد" : "ندارد"}` : "", d.elevator != null ? `آسانسور: ${d.elevator ? "دارد" : "ندارد"}` : "",
         d.storage != null ? `انباری: ${d.storage ? "دارد" : "ندارد"}` : "", d.deposit ? `رهن: ${fmtToman(d.deposit)}` : "", d.rent ? `اجاره ماهانه: ${fmtToman(d.rent)}` : ""]
         .filter(Boolean).join("\n"),
@@ -7757,7 +7792,7 @@ function PropertyForm({ ctx, onClose, editId, prefillDivarLink }) {
       rawImportData: d.rawImportData || null,
     };
     setProperties((prev) => [{ id: formPropertyId, stage: "فعال", createdAt: new Date().toISOString(), ...payload }, ...prev]);
-    celebrate({ kind: "file", label: "فایل از دیوار اضافه شد" });
+    celebrate({ kind: "file", label: d.source === "minaei" ? "فایل از مینایی اضافه شد" : "فایل از دیوار اضافه شد" });
     onClose();
   };
 
@@ -7767,7 +7802,7 @@ function PropertyForm({ ctx, onClose, editId, prefillDivarLink }) {
       ...prev, title: d.title || prev.title, type: d.propertyType || prev.type, deal: d.dealType === "رهن_و_اجاره" ? "فروش" : (d.dealType || prev.deal),
       area: d.areaInput || prev.area, pricePerMeter: d.areaInput && d.price ? String(Math.round(d.price / toNum(d.areaInput))) : prev.pricePerMeter,
       rooms: d.roomsInput || prev.rooms, floor: d.floor != null ? String(d.floor) : prev.floor, address: d.address || prev.address,
-      desc: d.description || prev.desc,
+      desc: [d.description, d.totalFloors ? `تعداد طبقات: ${faDigits(d.totalFloors)}` : "", d.yearBuilt ? `سال ساخت: ${faDigits(d.yearBuilt)}` : "", d.bathrooms ? `سرویس بهداشتی: ${faDigits(d.bathrooms)}` : "", d.direction ? `جهت: ${d.direction}` : ""].filter(Boolean).join("\n") || prev.desc,
     }));
     if (d.media?.length) setMedia((prev) => [...prev, ...d.media]);
     setImportState("idle"); setShowDivar(false);
@@ -7784,7 +7819,12 @@ function PropertyForm({ ctx, onClose, editId, prefillDivarLink }) {
     notify("اطلاعات استخراج شد — پایین فرم را برای تایید بررسی کن");
   };
 
-  const submit = () => {
+  const submit = async () => {
+    let savedMedia = media;
+    if (session?.user && savedMedia.some((m) => m.type === "image" && !m.storagePath && !m.external && /^data:image\//i.test(m.url || ""))) {
+      savedMedia = await Promise.all(savedMedia.map((m, i) => migrateLegacyMediaItem({ userId: session.user.id, propertyId: formPropertyId, item: m, sortOrder: i })));
+      if (savedMedia.some((m) => m.type === "image" && /^data:image\//i.test(m.url || ""))) { notify("ذخیره تصاویر در فضای ابری ناموفق بود؛ دوباره تلاش کن."); return; }
+    }
     let ownerId = editing?.ownerId || "";
     const nm = f.ownerName.trim(), ph = f.ownerPhone.trim();
     if (nm) {
@@ -7795,7 +7835,7 @@ function PropertyForm({ ctx, onClose, editId, prefillDivarLink }) {
     const payload = {
       title: f.title, type: f.type, deal: f.deal, address: f.address, street: f.street.trim() || null, builderId: f.builderId, furnished: f.furnished, desc: f.desc.trim(),
       locationQuality: f.locationQuality || null, viewCategory: f.viewCategory || null, floorCategory: f.floorCategory || null, buildingQuality: f.buildingQuality || null, furnishLevel: f.furnishLevel || null,
-      pricePerMeter: toNum(f.pricePerMeter), area: toNum(f.area), rooms: toNum(f.rooms), floor: toNum(f.floor), price: total, ownerId, media, lat: f.lat ?? null, lng: f.lng ?? null,
+      pricePerMeter: toNum(f.pricePerMeter), area: toNum(f.area), rooms: toNum(f.rooms), floor: toNum(f.floor), price: total, ownerId, media: savedMedia, lat: f.lat ?? null, lng: f.lng ?? null,
       preDown: toNum(f.preDown), preMonths: toNum(f.preMonths), preDelivery: toNum(f.preDelivery), preDeed: toNum(f.preDeed), buildStage: f.buildStage,
     };
     if (editing) {
@@ -7819,34 +7859,32 @@ function PropertyForm({ ctx, onClose, editId, prefillDivarLink }) {
   return (
     <SheetShell c={c} title={editing ? "ویرایش فایل ملک" : "ثبت فایل ملک"} onClose={onClose}>
       {!editing && (
-        <button type="button" onClick={() => setShowDivar((s) => !s)} className="press w-full flex items-center justify-center gap-2 rounded-xl py-3 mb-3.5" style={{ background: c.primarySoft, color: c.primary, fontWeight: 700, fontSize: 13 }}>
-          <Link2 size={15} /> ورود از لینک دیوار
-        </button>
+        <div className="grid grid-cols-2 gap-2 mb-3.5">
+          <button type="button" onClick={() => { setImportSource("divar"); setShowDivar((s) => !(s && importSource === "divar")); setImportState("idle"); }} className="press w-full flex items-center justify-center gap-2 rounded-xl py-3" style={{ background: showDivar && importSource === "divar" ? c.primary : c.primarySoft, color: showDivar && importSource === "divar" ? "#fff" : c.primary, fontWeight: 700, fontSize: 12 }}><Link2 size={15} /> لینک دیوار</button>
+          <button type="button" onClick={() => { setImportSource("minaei"); setShowDivar((s) => !(s && importSource === "minaei")); setImportState("idle"); }} className="press w-full flex items-center justify-center gap-2 rounded-xl py-3" style={{ background: showDivar && importSource === "minaei" ? c.primary : c.primarySoft, color: showDivar && importSource === "minaei" ? "#fff" : c.primary, fontWeight: 700, fontSize: 12 }}><Link2 size={15} /> لینک مینایی</button>
+        </div>
       )}
       {showDivar && (
         <div className="rounded-xl p-3.5 mb-4" style={glass(c)}>
-          {importState === "idle" && (
+          {importState === "idle" && (importSource === "minaei" ? (
+            <>
+              <Field c={c} label="لینک آگهی مینایی"><input style={inputStyle(c)} dir="ltr" value={minaeiLink} onChange={(e) => setMinaeiLink(e.target.value)} placeholder="https://www.minaei.com/properties/..." /></Field>
+              <button type="button" onClick={extractFromMinaei} className="press w-full rounded-xl py-3 flex items-center justify-center gap-2" style={{ background: c.gradientPrimary, color: "#fff", fontWeight: 700, fontSize: 13 }}><Link2 size={15} /> دریافت مشخصات و ۴ تصویر اول</button>
+              <p style={{ fontSize: 11, color: c.muted, lineHeight: 1.8, marginTop: 9 }}>مشخصات قابل‌تشخیص و حداکثر چهار تصویر اول آگهی دریافت می‌شود. کد آگهی وارد CRM نمی‌شود.</p>
+            </>
+          ) : (
             <>
               <Field c={c} label="لینک آگهی دیوار"><input style={inputStyle(c)} dir="ltr" value={divarLink} onChange={(e) => setDivarLink(e.target.value)} placeholder="https://divar.ir/v/..." /></Field>
-              <button type="button" onClick={() => extractFromDivarAI()} className="press w-full rounded-xl py-3 flex items-center justify-center gap-2 mb-3.5" style={{ background: c.gradientPrimary, color: "#fff", fontWeight: 700, fontSize: 13 }}>
-                <Link2 size={15} /> دریافت اطلاعات آگهی
-              </button>
-              <p style={{ fontSize: 11, color: c.muted, lineHeight: 1.9, marginBottom: 10 }}>
-                اگر آگهی در دسترس نبود یا اطلاعاتی برنگشت، همین‌جا دستی هم می‌تونی پیستش کنی:
-              </p>
-              <Field c={c} label="متن کامل آگهی (اختیاری)">
-                <textarea value={divarText} onChange={(e) => setDivarText(e.target.value)} rows={5} placeholder="متن آگهی را از صفحه‌ی دیوار کپی و اینجا پیست کن..." style={{ ...inputStyle(c), resize: "vertical" }} />
-              </Field>
+              <button type="button" onClick={() => extractFromDivarAI()} className="press w-full rounded-xl py-3 flex items-center justify-center gap-2 mb-3.5" style={{ background: c.gradientPrimary, color: "#fff", fontWeight: 700, fontSize: 13 }}><Link2 size={15} /> دریافت اطلاعات آگهی</button>
+              <p style={{ fontSize: 11, color: c.muted, lineHeight: 1.9, marginBottom: 10 }}>اگر آگهی در دسترس نبود یا اطلاعاتی برنگشت، همین‌جا دستی هم می‌تونی پیستش کنی:</p>
+              <Field c={c} label="متن کامل آگهی (اختیاری)"><textarea value={divarText} onChange={(e) => setDivarText(e.target.value)} rows={5} placeholder="متن آگهی را از صفحه‌ی دیوار کپی و اینجا پیست کن..." style={{ ...inputStyle(c), resize: "vertical" }} /></Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field c={c} label="لینک تصویر ۱ (اختیاری)"><input style={inputStyle(c)} dir="ltr" value={divarImg1} onChange={(e) => setDivarImg1(e.target.value)} placeholder="روی عکس نگه‌دار → کپی لینک تصویر" /></Field>
                 <Field c={c} label="لینک تصویر ۲ (اختیاری)"><input style={inputStyle(c)} dir="ltr" value={divarImg2} onChange={(e) => setDivarImg2(e.target.value)} placeholder="..." /></Field>
               </div>
-              <button type="button" onClick={extractFromDivar} className="press w-full rounded-xl py-3 flex items-center justify-center gap-2" style={{ background: c.surface2, color: c.ink, fontWeight: 700, fontSize: 13 }}>
-                <Wand2 size={15} /> استخراج دستی از متن پیست‌شده
-              </button>
+              <button type="button" onClick={extractFromDivar} className="press w-full rounded-xl py-3 flex items-center justify-center gap-2" style={{ background: c.surface2, color: c.ink, fontWeight: 700, fontSize: 13 }}><Wand2 size={15} /> استخراج دستی از متن پیست‌شده</button>
             </>
-          )}
-
+          ))}
           {["extracting", "parsing", "normalizing", "checking_duplicate"].includes(importState) && (
             <div className="flora-rise" style={{ paddingBlock: SP.sm }}>
               <p style={{ fontSize: 13, fontWeight: 700, marginBottom: SP.md }}>در حال دریافت آگهی...</p>
