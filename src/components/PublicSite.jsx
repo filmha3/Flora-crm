@@ -92,8 +92,8 @@ const PUBLIC_CSS = `
 const SITE = "https://www.florapro.ir";
 const OFFICE = {
   name: "Flora",
-  agent: "آقای قبادی",
-  tagline: "خرید و فروش املاک در سرعین",
+  agent: "مجید قبادی",
+  tagline: "مشاور املاک و خرید و فروش ملک در سرعین",
   phone: "09300151579",
   phoneFa: "09300151579",
   wa: "989300151579",
@@ -107,7 +107,7 @@ const ORG_LD = {
   address: { "@type": "PostalAddress", streetAddress: "میدان دانش، جنب رستوران خاتای، سایت املاک گنجینه", addressLocality: "سرعین", addressRegion: "اردبیل", addressCountry: "IR" },
   geo: { "@type": "GeoCoordinates", latitude: 38.14557, longitude: 48.07265 },
   areaServed: { "@type": "City", name: "سرعین" },
-  employee: { "@type": "Person", name: "قبادی", jobTitle: "مدیر املاک" },
+  employee: { "@type": "Person", "@id": SITE + "/about#majid-ghobadi", name: "مجید قبادی", jobTitle: "مشاور املاک در سرعین", worksFor: { "@id": SITE + "/#agency" } },
   alternateName: ["Flora", "FloraPro", "فلورا", "فلورا پرو", "املاک گنجینه سرعین"],
 };
 const WEBSITE_LD = { "@context": "https://schema.org", "@type": "WebSite", "@id": SITE + "/#website", url: SITE + "/", name: "FloraPro", inLanguage: "fa-IR", publisher: { "@id": ORG_LD["@id"] } };
@@ -1058,16 +1058,54 @@ function PublicPropertyDetailView({ slug, navigate }) {
 }
 
 function PublicAboutView({ navigate }) {
-  useEffect(() => { setMeta(`درباره ما — ${OFFICE.name}`, `${OFFICE.name}، ${OFFICE.tagline} با مدیریت ${OFFICE.agent}.`, { path: "/about" }); }, []);
+  const aboutDescription = "مجید قبادی، مشاور املاک در سرعین؛ بیش از ۱۰۰ قرارداد موفق در یک سال فعالیت، با تمرکز بر بررسی مدارک، شفافیت توافقات و تنظیم دقیق قرارداد.";
+  useEffect(() => {
+    setMeta("مجید قبادی | مشاور املاک در سرعین — املاک گنجینه", aboutDescription, {
+      path: "/about",
+      jsonLd: {
+        "@context": "https://schema.org",
+        "@type": "AboutPage",
+        "@id": SITE + "/about#webpage",
+        name: "مجید قبادی | مشاور املاک در سرعین",
+        description: aboutDescription,
+        url: SITE + "/about",
+        inLanguage: "fa-IR",
+        mainEntity: { "@id": SITE + "/about#majid-ghobadi" },
+        about: { "@id": SITE + "/#agency" },
+      },
+    });
+  }, []);
   return (
     <div dir="rtl" style={{ minHeight: "100vh", background: pc.bg, fontFamily: "'Vazirmatn', sans-serif", color: pc.ink }}>
       <PublicHeader navigate={navigate} onSearchClick={() => navigate("/properties")} />
-      <div style={{ maxWidth: 640, margin: "0 auto", padding: "60px 20px" }}>
-        <h1 style={{ fontSize: 28, fontWeight: 800, marginBottom: 20 }}>درباره‌ی {OFFICE.name}</h1>
-        <p style={{ fontSize: 14, color: pc.muted, lineHeight: 2.2 }}>
-          {OFFICE.name} با مدیریت {OFFICE.agent}، در زمینه‌ی خرید و فروش واحد آپارتمانی، ویلا، زمین و پروژه‌های پیش‌فروش در سرعین فعالیت می‌کند. همه‌ی فایل‌ها پیش از انتشار بازدید می‌شوند و تا پایان معامله کنار خریدار و فروشنده هستیم. آدرس دفتر: {OFFICE.address}.
+      <main style={{ maxWidth: 760, margin: "0 auto", padding: "56px 20px 72px" }}>
+        <p className="fp-eyebrow">املاک گنجینه سرعین</p>
+        <h1 style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.7, margin: "12px 0 24px" }}>مجید قبادی | مشاور املاک در سرعین</h1>
+        <p style={{ fontSize: 16, color: pc.inkSoft, lineHeight: 2.2, marginBottom: 22 }}>
+          بیش از ۱۰۰ قرارداد موفق در طول یک سال فعالیت در بازار املاک سرعین؛ حاصل اعتماد مشتریان، پیگیری مستمر، شناخت دقیق بازار و تعهد به اصول حرفه‌ای معاملات.
         </p>
-      </div>
+        <section aria-labelledby="professional-approach" style={{ borderTop: `1px solid ${pc.border}`, paddingTop: 24, marginTop: 24 }}>
+          <h2 id="professional-approach" style={{ fontSize: 20, fontWeight: 800, marginBottom: 12 }}>دقت و شفافیت در معاملات</h2>
+          <p style={{ fontSize: 15, color: pc.inkSoft, lineHeight: 2.3 }}>
+            در تمام این معاملات، دقت در تنظیم قرارداد، بررسی جزئیات حقوقی و شفافیت در توافقات، اولویت اصلی ما بوده است. تلاش ما این است که جزئیات هر معامله با دقت بررسی شود و طرفین با آگاهی و اطمینان تصمیم بگیرند.
+          </p>
+        </section>
+        <section aria-labelledby="client-trust" style={{ borderTop: `1px solid ${pc.border}`, paddingTop: 24, marginTop: 24 }}>
+          <h2 id="client-trust" style={{ fontSize: 20, fontWeight: 800, marginBottom: 12 }}>همراهی از مشاوره تا قرارداد</h2>
+          <p style={{ fontSize: 15, color: pc.inkSoft, lineHeight: 2.3 }}>
+            برای ما، موفقیت فقط به انجام معامله نیست؛ به آرامش و اطمینان خاطر شما از اولین مذاکره تا امضای قرارداد است. در مسیر خرید، فروش و بررسی فرصت‌های سرمایه‌گذاری در سرعین، همراه شما هستیم.
+          </p>
+        </section>
+        <section style={{ background: pc.surface, border: `1px solid ${pc.border}`, padding: 24, marginTop: 32 }}>
+          <h2 style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>مجید قبادی | املاک گنجینه سرعین</h2>
+          <p style={{ fontSize: 14, color: pc.muted, lineHeight: 2, marginBottom: 18 }}>برای مشاوره خرید، فروش یا آشنایی با فایل‌های ملکی سرعین با دفتر در ارتباط باشید.</p>
+          <div className="flex flex-wrap" style={{ gap: 10 }}>
+            <a href={`tel:${OFFICE.phone}`} className="fp-btn fp-btn-brand"><Phone size={16} /> تماس با مشاور</a>
+            <a href="/properties" onClick={(e) => { e.preventDefault(); navigate("/properties"); }} className="fp-btn fp-btn-line">مشاهده فایل‌های ملکی <ArrowLeft size={16} /></a>
+          </div>
+          <p style={{ fontSize: 13, color: pc.muted, lineHeight: 2, marginTop: 18 }}>نشانی دفتر: {OFFICE.address}</p>
+        </section>
+      </main>
       <PublicFooter navigate={navigate} />
     </div>
   );
