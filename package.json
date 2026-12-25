@@ -9,8 +9,9 @@
     "preview": "vite preview",
     "seo:check": "node scripts/seo-check.mjs",
     "size:check": "node scripts/size-budget.mjs",
-    "build:web": "node scripts/check-deploy.mjs && vite build && vite build --ssr src/seo-server.jsx --outDir server-dist",
-    "seo:live": "node scripts/seo-live-check.mjs"
+    "build:web": "vite build && vite build --ssr src/seo-server.jsx --outDir server-dist",
+    "seo:live": "node scripts/seo-live-check.mjs",
+    "deploy:check": "node scripts/check-deploy.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",

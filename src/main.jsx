@@ -10,6 +10,23 @@ const _isPublic = !(window.Capacitor && window.Capacitor.isNativePlatform && win
     ? !(_q.has("share") || _q.has("legal") || _q.has("code") || _q.has("error") || _loc.hash.includes("access_token"))
     : ["/properties", "/about", "/contact", "/guide"].includes(_p) || _p.startsWith("/properties/") || _p.startsWith("/guide/") || _p.startsWith("/sarein/")
 );
+const chunkFailure = (error) => /failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module|loading chunk|unable to preload css/i.test(String(error?.message || error));
+async function recoverChunk(error, manual = false) {
+  if (!manual && !chunkFailure(error)) return;
+  if (!manual) {
+    try {
+      const key = 'flora-chunk-recovery';
+      if (Date.now() - Number(sessionStorage.getItem(key) || 0) < 60000) return;
+      sessionStorage.setItem(key, String(Date.now()));
+    } catch { return; }
+  }
+  try {
+    if ('caches' in window) await Promise.all((await caches.keys()).filter(k => k.startsWith('flora-crm-')).map(k => caches.delete(k)));
+    if ('serviceWorker' in navigator) await (await navigator.serviceWorker.getRegistration())?.update();
+  } catch {}
+  window.location.reload();
+}
+window.addEventListener('vite:preloadError', event => { void recoverChunk(event.payload); });
 const App = React.lazy(() => (_isPublic ? import("./PublicApp.jsx") : import("./App.jsx")));
 import "./index.css";
 
@@ -25,6 +42,7 @@ class FloraErrorBoundary extends React.Component {
   static getDerivedStateFromError(error) { return { crashed: true, error }; }
   componentDidCatch(error, info) {
     this.setState({ info });
+    void recoverChunk(error);
     // eslint-disable-next-line no-console
     console.error("Flora crashed:", error, info?.componentStack);
   }
@@ -43,7 +61,7 @@ class FloraErrorBoundary extends React.Component {
           داده‌های تو سالم مونده — فقط این صفحه به مشکل خورد. با دکمه‌ی پایین دوباره باز کن.
         </p>
         <button
-          onClick={() => window.location.reload()}
+          onClick={() => void recoverChunk(this.state.error, true)}
           style={{ padding: "11px 26px", borderRadius: 999, background: "linear-gradient(135deg,#2f7cf6,#7c6ff5)", color: "#fff", fontWeight: 700, fontSize: 13, border: "none" }}
         >
           تلاش دوباره
@@ -75,11 +93,12 @@ class FloraErrorBoundary extends React.Component {
   }
 }
 
+function FailedBoot({error}) { throw error; }
 const root = document.getElementById("root");
 if (_isPublic && window.__FLORA_PUBLIC__ && root.hasChildNodes()) {
   import("./PublicApp.jsx").then(({default: PublicApp}) => {
     ReactDOM.hydrateRoot(root, <FloraErrorBoundary><PublicApp initial={window.__FLORA_PUBLIC__} /></FloraErrorBoundary>);
-  }).catch(console.error);
+  }).catch(error => { console.error(error); void recoverChunk(error); ReactDOM.createRoot(root).render(<FloraErrorBoundary><FailedBoot error={error} /></FloraErrorBoundary>); });
 } else {
   if (!_isPublic) root.replaceChildren();
   ReactDOM.createRoot(root).render(<React.StrictMode><FloraErrorBoundary><React.Suspense fallback={null}><App /></React.Suspense></FloraErrorBoundary></React.StrictMode>);
