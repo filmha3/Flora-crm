@@ -11,6 +11,6 @@ export default async function handler(req,res){
   if(url.pathname==='/sitemap.xml'){const xml=await sitemap();res.setHeader('Content-Type','application/xml; charset=utf-8');res.setHeader('Cache-Control','public, s-maxage=300');return res.status(200).send(xml);}
   const template=await readFile(join(process.cwd(),'dist/index.html'),'utf8');
   const result=await renderPage(url,template);
-  res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control',result.private||result.status!==200?'private, no-store':'public, s-maxage=60');if(result.private)res.setHeader('X-Robots-Tag','noindex');return res.status(result.status).send(result.html);
+  res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control',result.private||result.status!==200?'private, no-store':'public, max-age=0, must-revalidate');if(result.private)res.setHeader('X-Robots-Tag','noindex');return res.status(result.status).send(result.html);
  }catch(e){console.error('SEO render failed',e.message);res.setHeader('Retry-After','60');res.setHeader('Cache-Control','no-store');return res.status(503).send('سرویس موقتاً در دسترس نیست.');}
 }

@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "seo:check": "node scripts/seo-check.mjs",
     "size:check": "node scripts/size-budget.mjs",
-    "build:web": "vite build && vite build --ssr src/seo-server.jsx --outDir server-dist",
+    "build:web": "node scripts/check-deploy.mjs && vite build && vite build --ssr src/seo-server.jsx --outDir server-dist",
     "seo:live": "node scripts/seo-live-check.mjs"
   },
   "dependencies": {
