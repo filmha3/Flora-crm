@@ -15,3 +15,5 @@ Dependencies could not be installed in the editing environment (DNS EAI_AGAIN); 
 
 ## Hardening revision
 Run `npm run seo:live -- https://YOUR-PREVIEW` after deployment. A GitHub Actions build gate is included. SSR metadata is authoritative; public HTML hides the CRM splash even without JS. SSR build no longer forces client vendor chunks. Public data is not stored in the service worker static cache. Robots allows crawlers to see CRM noindex; this is not access control. Verify Supabase RLS separately. Original Vazirmatn typography retained; local licensed matching assets were not available. Filters still operate on the current page; full server-side filtering is not implemented. No measured score or production deployment is claimed.
+
+Deployment: upload all root files and directories, including api/seo.js, using git. Vercel Root Directory must be repository root (or the single directory containing package.json, vercel.json and api). Do not upload only dist or src.
