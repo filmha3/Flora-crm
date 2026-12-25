@@ -17,13 +17,13 @@
         var p = location.pathname, q = location.search;
         var isPublic = !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) &&
           (p === "/" ? !/[?&](share|legal|code|error)=/.test(q) && location.hash.indexOf("access_token") < 0
-                     : /^\/(properties|about|contact|guide)(\/|$)/.test(p));
+                     : /^\/(properties|about|contact|guide|sarein)(\/|$)/.test(p));
         if (isPublic) {
           document.documentElement.classList.add("public-route");
           // Home hero (LCP): preload before JS runs. Uses the last-seen hero from
           // localStorage; on a first visit it asks Supabase for the newest cover
           // itself, in parallel with the JS bundle. Same URL/srcset/sizes as the <img>.
-          if (p === "/") {
+          if (p === "/" && !document.documentElement.hasAttribute("data-ssr")) {
             var P = "https://grbtuoaoygpbtjrmxbkp.supabase.co/storage/v1/object/public/property-photos/";
             var pre = function (h) {
               var l = document.createElement("link"); l.rel = "preload"; l.as = "image"; l.href = h.s;
@@ -72,7 +72,7 @@
          already true, so search engines never treat the two as separate,
          competing pages. -->
     <link rel="canonical" href="https://www.florapro.ir/" />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="noindex, follow" />
 
     <!-- Open Graph / Twitter — the practical win here isn't really search
          ranking, it's that the homepage (and, as a fallback, any link into
