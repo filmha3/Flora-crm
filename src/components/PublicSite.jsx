@@ -1,3 +1,4 @@
+import { categories, categoryByPath } from "../lib/seoCategories.js";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Search, MapPin, Ruler, BedDouble, ArrowUpDown, Phone, MessageCircle, X,
@@ -140,12 +141,7 @@ img{max-width:100%}
 .fp-faq[open] summary:after{content:"–"}
 `;
 
-const CATEGORIES = [
-  { to: "/properties?q=" + encodeURIComponent("آپارتمان"), title: "خرید واحد و آپارتمان در سرعین", text: "واحدهای آپارتمانی فروشی سرعین که کارشناسان ما بازدید و ثبت کرده‌اند؛ هر فایل با قیمت، متراژ، تعداد خواب، عکس و موقعیت روی نقشه." },
-  { to: "/properties?q=" + encodeURIComponent("ویلا"), title: "خرید ویلا در سرعین", text: "ویلاهای فروشی سرعین با متراژ، عکس و مشخصات کامل، مستقیم از دفتر مشاور." },
-  { to: "/properties?deal=" + encodeURIComponent("رهن و اجاره"), title: "رهن و اجاره در سرعین", text: "فایل‌های رهن و اجاره‌ی به‌روز برای سکونت یا اقامت در سرعین." },
-  { to: "/properties?deal=" + encodeURIComponent("پیش‌فروش"), title: "پیش‌فروش ملک در سرعین", text: "پروژه‌های پیش‌فروش سرعین برای خرید در مرحله‌ی ساخت با پرداخت مرحله‌ای." },
-];
+const CATEGORIES = categories;
 
 function upsertTag(selector, make) {
   let el = document.head.querySelector(selector);
@@ -153,6 +149,7 @@ function upsertTag(selector, make) {
   return el;
 }
 function setMeta(title, description, { path, image, jsonLd } = {}) {
+  if (window.__FLORA_PUBLIC__) return; // SSR metadata is authoritative for full-page navigation.
   document.title = title;
   const meta = (attr, key, val) => { if (val == null) return; upsertTag(`meta[${attr}="${key}"]`, () => { const m = document.createElement("meta"); m.setAttribute(attr, key); return m; }).setAttribute("content", val); };
   const url = SITE + (path || window.location.pathname);
@@ -377,8 +374,8 @@ const FAQ = [
 ];
 
 // ---------- Homepage ----------
-function PublicHomeView({ navigate }) {
-  const [latest, setLatest] = useState(null); // null = loading
+function PublicHomeView({ navigate, initial }) {
+  const [latest, setLatest] = useState(initial?.items ?? null); // null = loading
   const [count, setCount] = useState(null);
 
   useEffect(() => { setMeta(`خرید واحد در سرعین | خرید آپارتمان و ویلا — ${OFFICE.name}`, `خرید واحد و آپارتمان در سرعین با ${OFFICE.name}: فایل‌های به‌روز فروش آپارتمان، ویلا و پیش‌فروش با قیمت، عکس و موقعیت روی نقشه. مشاوره و بازدید: ${OFFICE.phoneFa}`, { path: "/", jsonLd: { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) } }); }, []);
@@ -386,7 +383,7 @@ function PublicHomeView({ navigate }) {
     let cancelled = false;
     (async () => {
       const { data } = await supabase.from("public_properties").select("*").order("updated_at", { ascending: false }).limit(8);
-      if (!cancelled) setLatest(data || []);
+      if (!cancelled && data) setLatest(data);
       const { count: c } = await supabase.from("public_properties").select("id", { count: "exact", head: true });
       if (!cancelled) setCount(c ?? null);
     })();
@@ -406,7 +403,7 @@ function PublicHomeView({ navigate }) {
           mark when nothing is published yet. */}
       <section className="relative" style={{ minHeight: "92svh", display: "flex", alignItems: "flex-end", overflow: "hidden", background: pc.ink }}>
         {heroImg ? (
-          <div className="fp-zoom" style={{ position: "absolute", inset: 0 }}><img src={heroImg} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /></div>
+          <div className="fp-zoom" style={{ position: "absolute", inset: 0 }}><img src={heroImg} alt="نمای ملک در سرعین" fetchPriority="high" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover" }} /></div>
         ) : (
           <div style={{ position: "absolute", inset: 0, opacity: 0.35, display: "flex", alignItems: "center", justifyContent: "center" }}><FloraMark size={520} color="#fff" stroke={0.6} /></div>
         )}
@@ -543,10 +540,14 @@ function PublicHomeView({ navigate }) {
 // ---------- Listing ----------
 const DEAL_OPTIONS = ["همه", "فروش", "رهن و اجاره", "پیش‌فروش"];
 
-function PublicPropertiesListView({ navigate }) {
-  const [items, setItems] = useState(null);
-  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
-  const [deal, setDeal] = useState(() => { const d = new URLSearchParams(window.location.search).get("deal"); return DEAL_OPTIONS.includes(d) ? d : "همه"; });
+function PublicPropertiesListView({ navigate, initial, path = "/properties", search = "" }) {
+  const category = categoryByPath(path);
+  const page = Math.max(1, Math.min(10000, Number(new URLSearchParams(search).get("page")) || 1));
+  const [hasNext, setHasNext] = useState(initial?.hasNext ?? false);
+  const [loadError, setLoadError] = useState(false);
+  const [items, setItems] = useState(initial?.items ?? null);
+  const [q, setQ] = useState(() => category?.q || new URLSearchParams(search).get("q") || "");
+  const [deal, setDeal] = useState(() => { const d = category?.deal || new URLSearchParams(search).get("deal"); return DEAL_OPTIONS.includes(d) ? d : "همه"; });
   const [minArea, setMinArea] = useState("");
   const [maxArea, setMaxArea] = useState("");
   const [minPrice, setMinPrice] = useState("");
@@ -554,15 +555,18 @@ function PublicPropertiesListView({ navigate }) {
   const [rooms, setRooms] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  useEffect(() => { setMeta(`خرید واحد و آپارتمان در سرعین — فایل‌های فروش | ${OFFICE.name}`, `فهرست کامل فایل‌های فروش واحد، آپارتمان، ویلا، پیش‌فروش و رهن و اجاره در سرعین با قیمت، متراژ و عکس — ${OFFICE.name}`, { path: "/properties" }); }, []);
+  useEffect(() => { setMeta(`${category?.title || "خرید واحد و ملک در سرعین"}${page > 1 ? ` — صفحه ${page}` : ""} | Flora`, category?.text || "فهرست فایل‌های ملکی سرعین با قیمت، متراژ و عکس", { path: path + (page > 1 ? `?page=${page}` : "") }); }, [path, page]);
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { data } = await supabase.from("public_properties").select("*").order("updated_at", { ascending: false }).limit(200);
-      if (!cancelled) setItems(data || []);
+      let query = supabase.from("public_properties").select("*").order("updated_at", { ascending: false }).order("id");
+      if (category?.deal) query = query.eq("deal", category.deal);
+      if (category?.q) query = query.ilike("property_type", `%${category.q}%`);
+      const { data, error } = await query.range((page-1)*24, page*24);
+      if (!cancelled) { setLoadError(!!error); if (!error) { setItems(data.slice(0,24)); setHasNext(data.length > 24); } }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [path, page]);
 
   const filtered = useMemo(() => {
     if (!items) return null;
@@ -606,7 +610,10 @@ function PublicPropertiesListView({ navigate }) {
       <PublicHeader navigate={navigate} onSearchClick={() => setFiltersOpen(true)} />
       <div style={{ maxWidth: 1320, margin: "0 auto", padding: "32px 20px 0" }}>
         <p className="fp-eyebrow">املاک سرعین</p>
-        <h1 className="fp-h2" style={{ marginTop: 14, marginBottom: 28 }}>خرید واحد و ملک در سرعین</h1>
+        <h1 className="fp-h2" style={{ marginTop: 14, marginBottom: 28 }}>{category?.title || "خرید واحد و ملک در سرعین"}</h1>
+        {category && <p style={{marginBottom:20,lineHeight:2}}>{category.text}</p>}
+        <nav style={{display:"flex",flexWrap:"wrap",gap:14,marginBottom:20}}>{categories.map(c=><a key={c.slug} href={c.to}>{c.title}</a>)}</nav>
+        <p style={{marginBottom:12}}>فیلترها روی فایل‌های همین صفحه اعمال می‌شوند.</p>
         <div className="flex items-center" style={{ gap: 10, marginBottom: 22 }}>
           <div className="flex-1 flex items-center" style={{ gap: 8, background: pc.surface, border: `1px solid ${pc.border}`, borderRadius: 2, padding: "9px 14px" }}>
             <Search size={13} color={pc.muted} />
@@ -620,7 +627,7 @@ function PublicPropertiesListView({ navigate }) {
         {/* Desktop-visible inline filters; on mobile this same block appears in the bottom sheet */}
         <div className="hidden md-block" style={{ marginBottom: 24 }}>{FilterFields}</div>
 
-        {filtered === null ? (
+        {loadError ? <p>دریافت فایل‌ها ناموفق بود. لطفاً دوباره تلاش کنید.</p> : filtered === null ? (
           <div className="flex items-center justify-center" style={{ padding: 80 }}><Loader2 size={20} className="animate-spin" color={pc.muted} /></div>
         ) : (
           <>
@@ -628,6 +635,7 @@ function PublicPropertiesListView({ navigate }) {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(270px, 1fr))", gap: 24, paddingBottom: 40 }}>
               {filtered.map((p) => <PropertyCardPublic key={p.id} p={p} navigate={navigate} />)}
             </div>
+            <nav aria-label="صفحه‌بندی" style={{display:"flex",gap:24,paddingBottom:24}}>{page>1 && <a href={path+(page>2?`?page=${page-1}`:"")}>صفحه قبل</a>}{hasNext && <a href={`${path}?page=${page+1}`}>صفحه بعد</a>}</nav>
             {filtered.length === 0 && <p style={{ fontSize: 13, color: pc.muted, textAlign: "center", padding: 60 }}>فایلی با این مشخصات پیدا نشد.</p>}
           </>
         )}
@@ -797,9 +805,9 @@ function OfficeCard({ p, onVisit }) {
   );
 }
 
-function PublicPropertyDetailView({ slug, navigate }) {
-  const [state, setState] = useState("loading");
-  const [p, setP] = useState(null);
+function PublicPropertyDetailView({ slug, navigate, initial }) {
+  const [state, setState] = useState(initial?.property ? "ready" : "loading");
+  const [p, setP] = useState(initial?.property ?? null);
   const [similar, setSimilar] = useState([]);
   const [activeImg, setActiveImg] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
@@ -810,7 +818,8 @@ function PublicPropertyDetailView({ slug, navigate }) {
     (async () => {
       const { data, error } = await supabase.from("public_properties").select("*").eq("slug", slug).maybeSingle();
       if (cancelled) return;
-      if (error || !data) { setState("error"); return; }
+      if (error && initial?.property) return;
+      if (error || !data) { setState("error"); document.querySelector('meta[name="robots"]')?.setAttribute("content", "noindex"); return; }
       setP(data); setActiveImg(0);
       setState("ready");
       // Site-view counter for the agent's «آمار هفته» — once per property per

@@ -1,4 +1,4 @@
-const CACHE_NAME = "flora-crm-v111";
+const CACHE_NAME = "flora-crm-v113";
 const TILE_CACHE = "flora-map-tiles-v1";
 
 self.addEventListener("install", (event) => {
@@ -50,13 +50,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  if (request.mode === "navigate" && /^\/(?:$|properties(?:\/|$)|guide(?:\/|$)|sarein(?:\/|$)|about$|contact$)/.test(new URL(url).pathname) && !new URL(url).searchParams.has("share")) return;
+
   // App navigations: network first, fall back to cached shell so the app opens offline
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((response) => {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          caches.open(CACHE_NAME).then((cache) => response.ok && cache.put(request, clone));
           return response;
         })
         .catch(() => caches.match(request).then((r) => r || caches.match("/")))
@@ -65,13 +67,13 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Same-origin static assets: stale-while-revalidate
-  if (new URL(url).origin === self.location.origin) {
+  if (new URL(url).origin === self.location.origin && /\.(?:js|css|woff2|png|svg|ico|webp)$/.test(new URL(url).pathname)) {
     event.respondWith(
       caches.match(request).then((cached) => {
         const fetchPromise = fetch(request)
           .then((response) => {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            caches.open(CACHE_NAME).then((cache) => response.ok && cache.put(request, clone));
             return response;
           })
           .catch(() => cached);

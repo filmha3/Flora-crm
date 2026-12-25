@@ -8,7 +8,7 @@ const _p = _loc.pathname;
 const _isPublic = !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) && (
   _p === "/"
     ? !(_q.has("share") || _q.has("legal") || _q.has("code") || _q.has("error") || _loc.hash.includes("access_token"))
-    : ["/properties", "/about", "/contact", "/guide"].includes(_p) || _p.startsWith("/properties/") || _p.startsWith("/guide/")
+    : ["/properties", "/about", "/contact", "/guide"].includes(_p) || _p.startsWith("/properties/") || _p.startsWith("/guide/") || _p.startsWith("/sarein/")
 );
 const App = React.lazy(() => (_isPublic ? import("./PublicApp.jsx") : import("./App.jsx")));
 import "./index.css";
@@ -75,13 +75,15 @@ class FloraErrorBoundary extends React.Component {
   }
 }
 
-ReactDOM.createRoot(document.getElementById("root")).render(
-  <React.StrictMode>
-    <FloraErrorBoundary>
-      <React.Suspense fallback={null}><App /></React.Suspense>
-    </FloraErrorBoundary>
-  </React.StrictMode>
-);
+const root = document.getElementById("root");
+if (_isPublic && window.__FLORA_PUBLIC__ && root.hasChildNodes()) {
+  import("./PublicApp.jsx").then(({default: PublicApp}) => {
+    ReactDOM.hydrateRoot(root, <FloraErrorBoundary><PublicApp initial={window.__FLORA_PUBLIC__} /></FloraErrorBoundary>);
+  }).catch(console.error);
+} else {
+  if (!_isPublic) root.replaceChildren();
+  ReactDOM.createRoot(root).render(<React.StrictMode><FloraErrorBoundary><React.Suspense fallback={null}><App /></React.Suspense></FloraErrorBoundary></React.StrictMode>);
+}
 
 // The splash is now a still logo + CSS entrance/glow, not a video — nothing
 // to wait on an "ended" event for. It stays up for a minimum presentation

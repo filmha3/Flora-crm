@@ -1,7 +1,6 @@
 User-agent: *
 Allow: /
-Disallow: /site
-Disallow: /share/
-Disallow: /*?share=*
+Disallow: /api/
+Allow: /api/seo
 
 Sitemap: https://www.florapro.ir/sitemap.xml

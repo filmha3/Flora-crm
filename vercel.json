@@ -2,10 +2,42 @@
   "rewrites": [
     {
       "source": "/sitemap.xml",
-      "destination": "https://grbtuoaoygpbtjrmxbkp.supabase.co/functions/v1/sitemap-xml"
+      "destination": "/api/seo?__route=/sitemap.xml"
     },
     {
-      "source": "/((?!.*\\.[a-zA-Z0-9]+$).*)",
+      "source": "/",
+      "destination": "/api/seo?__route=/"
+    },
+    {
+      "source": "/properties",
+      "destination": "/api/seo?__route=/properties"
+    },
+    {
+      "source": "/properties/:path*",
+      "destination": "/api/seo?__route=/properties/:path*"
+    },
+    {
+      "source": "/guide",
+      "destination": "/api/seo?__route=/guide"
+    },
+    {
+      "source": "/guide/:path*",
+      "destination": "/api/seo?__route=/guide/:path*"
+    },
+    {
+      "source": "/sarein/:path*",
+      "destination": "/api/seo?__route=/sarein/:path*"
+    },
+    {
+      "source": "/about",
+      "destination": "/api/seo?__route=/about"
+    },
+    {
+      "source": "/contact",
+      "destination": "/api/seo?__route=/contact"
+    },
+    {
+      "source": "/((?!api/|.*\\.[a-zA-Z0-9]+$).*)",
       "destination": "/index.html"
     }
   ],
@@ -27,6 +59,22 @@
           "value": "public, max-age=2592000, stale-while-revalidate=86400"
         }
       ]
+    },
+    {
+      "source": "/site/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
     }
-  ]
+  ],
+  "buildCommand": "npm run build:web",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/seo.js": {
+      "includeFiles": "{dist/index.html,server-dist/**}"
+    }
+  }
 }

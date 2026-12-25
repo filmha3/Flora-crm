@@ -1,0 +1,7 @@
+const base=process.argv[2];
+if(!base) throw Error('Usage: npm run seo:live -- https://preview.example.com');
+let failures=0;
+for(const [path,status,kind] of [['/',200,'html'],['/properties',200,'html'],['/about',200,'html'],['/contact',200,'html'],['/guide',200,'html'],['/sarein/apartments',200,'html'],['/sitemap.xml',200,'xml'],['/robots.txt',200,'robots'],['/properties/nonexistent-seo-test',404,'missing'],['/guide/nonexistent-seo-test',404,'missing'],['/site',200,'private']]){
+ try{const r=await fetch(new URL(path,base),{signal:AbortSignal.timeout(20000)});const t=await r.text();const errors=[];if(r.status!==status)errors.push(`status ${r.status}`);if(kind==='html'){if(!/<h1[\s>]/i.test(t))errors.push('missing server H1');if(!/<link rel="canonical"/i.test(t))errors.push('missing canonical');if(!/<meta name="robots" content="index,/i.test(t))errors.push('not indexable');if(!/application\/ld\+json/.test(t))errors.push('missing schema');}if(kind==='xml'&&(!/<urlset/.test(t)||!r.headers.get('content-type')?.includes('xml')))errors.push('invalid sitemap');if(kind==='robots'&&!/Sitemap:/i.test(t))errors.push('missing sitemap directive');if(['private','missing'].includes(kind)&&!(/noindex/i.test(r.headers.get('x-robots-tag')||'')||/<meta name="robots" content="noindex/i.test(t)))errors.push('missing noindex');console.log(path,errors.length?errors.join('; '):'PASS');if(errors.length)failures++;}catch(e){console.error(path,e.message);failures++;}
+}
+process.exitCode=failures?1:0;

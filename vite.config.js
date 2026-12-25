@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-export default defineConfig({
+export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react()],
   build: {
     // Smaller, faster production bundle
@@ -14,7 +14,7 @@ export default defineConfig({
       output: {
         // Split React and icons into their own cacheable chunks so the app shell
         // loads fast and updates don't re-download vendor code.
-        manualChunks: {
+        manualChunks: isSsrBuild ? undefined : {
           react: ["react", "react-dom"],
           icons: ["lucide-react"],
           supabase: ["@supabase/supabase-js"],
@@ -24,4 +24,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));
