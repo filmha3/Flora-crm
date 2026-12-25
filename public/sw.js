@@ -1,4 +1,4 @@
-const CACHE_NAME = "flora-crm-v113";
+const CACHE_NAME = "flora-crm-v114";
 const TILE_CACHE = "flora-map-tiles-v1";
 
 self.addEventListener("install", (event) => {
@@ -9,7 +9,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       // keep the tile cache across app updates; only drop old app shells
-      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== TILE_CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith("flora-crm-") && k !== CACHE_NAME).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -66,6 +66,18 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Hashed build assets must never be replaced by HTML or stale shell responses.
+  if (new URL(url).origin === self.location.origin && new URL(url).pathname.startsWith('/assets/')) {
+    event.respondWith(fetch(request).then(async response => {
+      const type = response.headers.get('content-type') || '';
+      if (response.ok && !type.includes('text/html')) {
+        const cache = await caches.open(CACHE_NAME);
+        await cache.put(request, response.clone()).catch(() => {});
+      }
+      return response;
+    }).catch(async () => (await caches.open(CACHE_NAME)).match(request).then(r => r || Response.error())));
+    return;
+  }
   // Same-origin static assets: stale-while-revalidate
   if (new URL(url).origin === self.location.origin && /\.(?:js|css|woff2|png|svg|ico|webp)$/.test(new URL(url).pathname)) {
     event.respondWith(
