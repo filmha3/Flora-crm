@@ -1,3 +1,4 @@
+import {marketIndex} from "./lib/marketIndex.js";
 import React from 'react';
 import {renderToString} from 'react-dom/server';
 import PublicApp from './PublicApp.jsx';
@@ -10,14 +11,18 @@ const key=process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_ZsdjW98Vn889i6
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const json=v=>JSON.stringify(v).replace(/</g,'\\u003c');
 async function rows(params){const r=await fetch(base+'?'+new URLSearchParams(params),{headers:{apikey:key},signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('Public data unavailable');return r.json();}
-const staticPaths=['/','/properties','/about','/contact','/guide',...GUIDES.map(g=>'/guide/'+g.slug),...categories.map(c=>c.to)];
+const staticPaths=['/','/properties','/about','/contact','/guide','/sarein/prices',...GUIDES.map(g=>'/guide/'+g.slug),...categories.map(c=>c.to)];
 export async function sitemap(){const paths=[...staticPaths];for(let offset=0;;offset+=500){const data=await rows({select:'slug,updated_at',order:'slug.asc',limit:'500',offset:String(offset)});for(const p of data)paths.push('/properties/'+encodeURIComponent(p.slug));if(data.length<500)break;if(paths.length>49000)throw Error('Sitemap requires partitioning');}return '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(p=>`<url><loc>${esc(SITE+p)}</loc></url>`).join('')+'</urlset>';}
 export async function renderPage(url, template){
  const path=url.pathname, category=categoryByPath(path), guide=path.startsWith('/guide/')?guideBySlug(decodeURIComponent(path.slice(7))):null;
- let title='خرید ملک و آپارتمان در سرعین | Flora', description='فایل‌های ملکی سرعین، راهنمای خرید و مشاوره با مجید قبادی.', canonical=path, initial={}, image=SITE+'/icon-512.png', schema=[ORG_LD], status=200;
+ let title='خرید ملک و آپارتمان در سرعین | Flora', description='فایل‌های ملکی سرعین، راهنمای خرید و مشاوره با مجید قبادی.', canonical=path, initial={}, image=SITE+'/icon-512.png', schema=[ORG_LD,{'@context':'https://schema.org','@type':'WebSite','@id':SITE+'/#website',url:SITE+'/',name:'FloraPro',inLanguage:'fa-IR',publisher:{'@id':ORG_LD['@id']}}], status=200;
  const pageRaw=url.searchParams.get('page')||'1'; const page=Number(pageRaw);
  if(path==='/' && ['share','legal','code','error'].some(k=>url.searchParams.has(k)))return {status:200,private:true,html:template.replace(/<meta name="robots"[^>]*>/,'<meta name="robots" content="noindex, follow">')};
  if(path==='/') initial.items=await rows({select:'*',order:'updated_at.desc,id.asc',limit:'8'});
+ else if(path==='/sarein/prices'){
+  const sample=[]; for(let offset=0;;offset+=500){const batch=await rows({select:'slug,deal,property_type,city,address,price,area,updated_at',deal:'eq.فروش',order:'slug.asc',limit:'500',offset:String(offset)});sample.push(...batch);if(batch.length<500)break;if(offset>=49500)throw Error('Market sample exceeds limit');}
+  initial.market=marketIndex(sample);title='قیمت پیشنهادی آپارتمان در سرعین | شاخص فلورا';description='میانه قیمت پیشنهادی هر متر آپارتمان در فایل‌های عمومی فلورا، تعداد نمونه و روش محاسبه.';
+ }
  else if(path==='/properties'||category){
   if(!/^\d+$/.test(pageRaw)||page<1||page>10000)status=404;
   else {const params={select:'*',order:'updated_at.desc,id.asc',offset:String((page-1)*24),limit:'25'};if(category?.deal)params.deal='eq.'+category.deal;if(category?.q)params.property_type='ilike.*'+category.q+'*';const data=await rows(params);initial={items:data.slice(0,24),hasNext:data.length>24};if(page>1&&!data.length)status=404;}

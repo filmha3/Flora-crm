@@ -82,7 +82,7 @@ const PUBLIC_CSS = `
 .fp-cuewrap{display:none}
 @media(min-width:1024px){.fp-cuewrap{display:block}}
 .fp-up{animation:fp-up .7s cubic-bezier(.16,1,.3,1) both}
-@keyframes fp-up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 .fp-zoom{animation:fp-zoom 2.6s cubic-bezier(.16,1,.3,1) both}
 @keyframes fp-zoom{from{transform:scale(1.06)}to{transform:scale(1)}}
 .fp-cue{animation:fp-cue 2.4s ease-in-out infinite}
@@ -259,6 +259,7 @@ function PublicFooter({ navigate, flush }) {
             <h2 style={h}>دسترسی سریع</h2>
             <div style={col}>
               <NavLink to="/properties" navigate={navigate} className="fp-flink">فایل‌ها</NavLink>
+              <NavLink to="/sarein/prices" navigate={navigate} className="fp-flink">شاخص قیمت آپارتمان</NavLink>
               <NavLink to="/guide" navigate={navigate} className="fp-flink">راهنمای خرید ملک</NavLink>
               <NavLink to="/about" navigate={navigate} className="fp-flink">درباره ما</NavLink>
               <NavLink to="/contact" navigate={navigate} className="fp-flink">ارتباط با ما</NavLink>
@@ -324,7 +325,7 @@ function PropertyCardPublic({ p, navigate }) {
     <NavLink to={`/properties/${p.slug}`} navigate={navigate} style={{ textDecoration: "none", color: "inherit", display: "block", height: "100%" }}>
       <div className="fp-card flex flex-col h-full" style={{ overflow: "hidden", background: pc.surface, border: "1px solid rgba(34,63,153,0.1)", boxShadow: "0 1px 3px rgba(14,20,37,0.05)" }}>
         <div style={{ width: "100%", aspectRatio: "4 / 3", background: pc.soft, position: "relative", overflow: "hidden", borderBottom: "1px solid rgba(34,63,153,0.1)" }}>
-          {img ? <img src={img} alt={`${p.title} — ${p.property_type || "ملک"} در سرعین`} loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : (
+          {img ? <img src={img} width={720} height={480} alt={`${p.title} — ${p.property_type || "ملک"} در سرعین`} loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : (
             <div className="w-full h-full flex items-center justify-center"><Building2 size={26} color={pc.muted} /></div>
           )}
         </div>
@@ -382,7 +383,7 @@ function PublicHomeView({ navigate, initial }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { data } = await supabase.from("public_properties").select("*").order("updated_at", { ascending: false }).limit(8);
+      const { data } = initial?.items ? {data:null} : await supabase.from("public_properties").select("*").order("updated_at", { ascending: false }).limit(8);
       if (!cancelled && data) setLatest(data);
       const { count: c } = await supabase.from("public_properties").select("id", { count: "exact", head: true });
       if (!cancelled) setCount(c ?? null);
@@ -390,7 +391,8 @@ function PublicHomeView({ navigate, initial }) {
     return () => { cancelled = true; };
   }, []);
 
-  const heroCover = latest?.find((x) => x.cover_path)?.cover_path;
+  const heroProperty = latest?.find((x) => x.cover_path);
+  const heroCover = heroProperty?.cover_path;
   const heroImg = heroCover ? publicImageUrl(heroCover) : null;
   const arrowDot = (bg, fg) => <span className="flex items-center justify-center" style={{ width: 36, height: 36, borderRadius: 2, background: bg, color: fg }}><ArrowLeft size={15} /></span>;
 
@@ -403,22 +405,22 @@ function PublicHomeView({ navigate, initial }) {
           mark when nothing is published yet. */}
       <section className="relative" style={{ minHeight: "92svh", display: "flex", alignItems: "flex-end", overflow: "hidden", background: pc.ink }}>
         {heroImg ? (
-          <div className="fp-zoom" style={{ position: "absolute", inset: 0 }}><img src={heroImg} alt="نمای ملک در سرعین" fetchPriority="high" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover" }} /></div>
+          <div style={{ position: "absolute", inset: 0 }}><img src={heroImg} srcSet={heroProperty?.cover_thumb_path ? `${publicImageUrl(heroProperty.cover_thumb_path)} 720w, ${heroImg} 2048w` : undefined} sizes="100vw" width={1600} height={1000} alt="نمای ملک در سرعین" fetchPriority="high" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover" }} /></div>
         ) : (
           <div style={{ position: "absolute", inset: 0, opacity: 0.35, display: "flex", alignItems: "center", justifyContent: "center" }}><FloraMark size={520} color="#fff" stroke={0.6} /></div>
         )}
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(0deg, rgba(14,20,37,0.92) 0%, rgba(14,20,37,0.5) 50%, rgba(14,20,37,0.22) 100%)" }} />
         <div className="fp-shell relative" style={{ paddingTop: 160, paddingBottom: 96 }}>
           <div style={{ maxWidth: 760 }}>
-            <p className="fp-eyebrow fp-up" style={{ color: "rgba(255,255,255,0.7)" }}>سرعین، استان اردبیل</p>
-            <h1 className="fp-h1 fp-up" style={{ marginTop: 24, animationDelay: "120ms" }}>خرید واحد در سرعین<span style={{ display: "block", fontSize: "0.45em", fontWeight: 700, marginTop: 14, color: "rgba(255,255,255,0.85)" }}>{OFFICE.name} — {OFFICE.tagline}</span></h1>
-            <p className="fp-up" style={{ fontSize: 16, color: "rgba(255,255,255,0.75)", lineHeight: 2.2, marginTop: 24, maxWidth: 520, animationDelay: "240ms" }}>آپارتمان، ویلا و پروژه‌های پیش‌فروش سرعین؛ هر فایل پس از بازدید کارشناس با قیمت، عکس و موقعیت دقیق روی نقشه منتشر می‌شود.</p>
-            <div className="flex flex-wrap items-center fp-up" style={{ gap: 12, marginTop: 40, animationDelay: "360ms" }}>
+            <p className="fp-eyebrow" style={{ color: "rgba(255,255,255,0.7)" }}>سرعین، استان اردبیل</p>
+            <h1 className="fp-h1" style={{ marginTop: 24, animationDelay: "120ms" }}>خرید واحد در سرعین<span style={{ display: "block", fontSize: "0.45em", fontWeight: 700, marginTop: 14, color: "rgba(255,255,255,0.85)" }}>{OFFICE.name} — {OFFICE.tagline}</span></h1>
+            <p  style={{ fontSize: 16, color: "rgba(255,255,255,0.75)", lineHeight: 2.2, marginTop: 24, maxWidth: 520, animationDelay: "240ms" }}>آپارتمان، ویلا و پروژه‌های پیش‌فروش سرعین؛ هر فایل پس از بازدید کارشناس با قیمت، عکس و موقعیت دقیق روی نقشه منتشر می‌شود.</p>
+            <div className="flex flex-wrap items-center" style={{ gap: 12, marginTop: 40, animationDelay: "360ms" }}>
               <NavLink to="/properties" navigate={navigate} className="fp-btn fp-btn-brand">مشاهده فایل‌ها <ArrowLeft size={16} /></NavLink>
               <a href={`tel:${OFFICE.phone}`} className="fp-btn fp-btn-ghost"><Phone size={16} /> <span className="numeric">{OFFICE.phoneFa}</span></a>
             </div>
             {count != null && count > 0 && (
-              <p className="fp-up" style={{ fontSize: 14, color: "rgba(255,255,255,0.5)", marginTop: 48, animationDelay: "480ms" }}><b className="numeric" style={{ color: "#fff", fontWeight: 800 }}>{faDigits(count)}</b> فایل فعال روی سایت</p>
+              <p  style={{ fontSize: 14, color: "rgba(255,255,255,0.5)", marginTop: 48, animationDelay: "480ms" }}><b className="numeric" style={{ color: "#fff", fontWeight: 800 }}>{faDigits(count)}</b> فایل فعال روی سایت</p>
             )}
           </div>
         </div>
@@ -906,7 +908,7 @@ function PublicPropertyDetailView({ slug, navigate, initial }) {
       <section className="fp-shell" style={{ paddingTop: 16 }}>
         <div style={{ position: "relative", width: "100%", aspectRatio: "16 / 9", maxHeight: 640, overflow: "hidden", background: pc.soft }}>
           {images[activeImg] ? (
-            <img src={images[activeImg]} alt={`${p.title} — تصویر ${faDigits(activeImg + 1)}`} fetchpriority={activeImg === 0 ? "high" : "auto"} decoding="async" onClick={() => setFullscreen(true)} style={{ width: "100%", height: "100%", objectFit: "cover", cursor: "zoom-in" }} />
+            <img src={images[activeImg]} alt={`${p.title} — تصویر ${faDigits(activeImg + 1)}`} fetchPriority={activeImg === 0 ? "high" : "auto"} decoding="async" onClick={() => setFullscreen(true)} style={{ width: "100%", height: "100%", objectFit: "cover", cursor: "zoom-in" }} />
           ) : (
             <div className="w-full h-full flex items-center justify-center"><Building2 size={44} color={pc.muted} /></div>
           )}

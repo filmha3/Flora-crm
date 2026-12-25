@@ -1,0 +1,4 @@
+# GEO release
+Based on Upload-Ready. No database migrations or private CRM changes. /sarein/prices uses only public_properties, aggregates on server, and returns no raw rows. Minimum five recent explicit Sarein apartment sale listings; asking prices only. No historical claims. Verify source price units and sample before relying on it. Building and neighborhood profiles require verified editorial data and are not published in this release.
+Hero uses existing thumbnail on small screens; original remains available. Width descriptors are nominal maximum dimensions, not verified individual photo dimensions. Test mobile image quality and LCP. No performance or indexing guarantee.
+Deploy to preview first. Run npm ci, npm run build:web, npm run seo:check, npm run deploy:check. Verify /, /sarein/prices, /sitemap.xml, /site, property detail, and mobile Lighthouse. Check Search Console after deployment. Roll back if errors.
